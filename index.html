@@ -36,9 +36,13 @@
         <span class="font-serif-display text-xl font-bold tracking-wide text-amber-100" x-text="profile.name"></span>
       </div>
       <div class="flex items-center gap-2.5">
+        <button @click="syncFromGitHub(true)" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 font-medium px-3.5 py-2 rounded-lg text-xs sm:text-sm flex items-center gap-2 transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4 text-amber-400"></i>
+          <span>Refresh Gallery</span>
+        </button>
         <button @click="showUploadModal = true" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm flex items-center gap-2 transition shadow-lg shadow-amber-500/20">
           <i data-lucide="plus-circle" class="w-4 h-4"></i>
-          <span>Add Photos & Videos</span>
+          <span>Add Video / Note</span>
         </button>
       </div>
     </div>
@@ -47,7 +51,6 @@
   <!-- Hero Section -->
   <header class="relative overflow-hidden border-b border-slate-800/80 bg-gradient-to-b from-slate-900 via-slate-950 to-[#0b0f19] py-14 px-4">
     <div class="max-w-4xl mx-auto text-center">
-      <!-- Profile Photo -->
       <div class="relative inline-block mb-6 group">
         <div class="w-40 h-40 sm:w-48 sm:h-48 rounded-full overflow-hidden border-4 border-amber-500/40 shadow-2xl mx-auto bg-slate-800 flex items-center justify-center">
           <template x-if="profile.photo">
@@ -67,7 +70,6 @@
       <p class="text-slate-300 text-lg font-medium mb-4" x-text="profile.dates"></p>
       <p class="text-slate-400 text-sm max-w-xl mx-auto mb-8" x-text="daysPassedText"></p>
 
-      <!-- Virtual Candle Counter -->
       <div class="inline-flex flex-col items-center bg-slate-900/90 border border-amber-500/25 rounded-2xl px-8 py-5 shadow-xl">
         <button @click="lightCandle()" class="group flex flex-col items-center focus:outline-none">
           <div class="w-12 h-12 rounded-full bg-amber-500/15 flex items-center justify-center mb-2 group-hover:bg-amber-500/25 transition">
@@ -114,18 +116,17 @@
         <div>
           <h2 class="font-serif-display text-3xl font-bold text-white">Cherished Memories & Media Vault</h2>
           <p class="text-slate-400 text-sm mt-1">
-            Showing <span class="text-amber-300 font-semibold" x-text="filteredMedia.length"></span> of <span x-text="mediaItems.length"></span> memories
+            <span x-show="isLoadingGitHub" class="text-amber-400 animate-pulse">Loading shared photos & videos...</span>
+            <span x-show="!isLoadingGitHub">
+              Showing <span class="text-amber-300 font-semibold" x-text="filteredMedia.length"></span> of <span x-text="mediaItems.length"></span> memories
+            </span>
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
           <button @click="removeDuplicates()" x-show="mediaItems.length > 1" class="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition">
             <i data-lucide="copy-minus" class="w-4 h-4 text-rose-400"></i>
-            <span>Remove Duplicates</span>
-          </button>
-          <button @click="showUploadModal = true" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-200 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition">
-            <i data-lucide="folder-plus" class="w-4 h-4 text-amber-400"></i>
-            <span>Upload Folder / Videos</span>
+            <span>Hide Duplicates</span>
           </button>
         </div>
       </div>
@@ -141,11 +142,11 @@
       </div>
 
       <!-- Empty State -->
-      <div x-show="filteredMedia.length === 0" class="text-center py-16 bg-slate-900/40 border border-dashed border-slate-800 rounded-2xl px-4">
+      <div x-show="!isLoadingGitHub && filteredMedia.length === 0" class="text-center py-16 bg-slate-900/40 border border-dashed border-slate-800 rounded-2xl px-4">
         <i data-lucide="images" class="w-12 h-12 text-slate-600 mx-auto mb-3"></i>
         <p class="text-slate-400 text-sm mb-4">No memories in this category yet.</p>
-        <button @click="showUploadModal = true" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-5 py-2.5 rounded-lg text-sm">
-          Upload Folder of Photos & Videos
+        <button @click="selectedCategory = 'All Memories'" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-5 py-2.5 rounded-lg text-sm">
+          Show All Memories
         </button>
       </div>
 
@@ -153,7 +154,6 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         <template x-for="item in filteredMedia" :key="item.id">
           <div class="bg-slate-900/80 border border-slate-800 rounded-xl overflow-hidden flex flex-col group hover:border-amber-500/40 transition">
-            <!-- Media Preview -->
             <div @click="activeLightbox = item" class="relative aspect-video bg-slate-950 cursor-pointer overflow-hidden">
               <template x-if="item.type === 'photo'">
                 <img :src="item.url" :alt="item.title" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" loading="lazy" />
@@ -182,47 +182,18 @@
               </template>
             </div>
 
-            <!-- Card Title & Quick Category Selector -->
             <div class="p-4 flex-1 flex flex-col justify-between gap-3">
               <div>
                 <h3 class="font-semibold text-slate-100 text-sm line-clamp-1" x-text="item.title || 'Cherished Memory'"></h3>
-                <p x-show="item.caption" class="text-xs text-slate-400 mt-1 line-clamp-2" x-text="item.caption"></p>
               </div>
               <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-                <select x-model="item.category" @change="saveAllData()" class="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-lg px-2 py-1 focus:outline-none focus:border-amber-500">
+                <select x-model="item.category" @change="saveOverrides()" class="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-lg px-2 py-1 focus:outline-none focus:border-amber-500">
                   <template x-for="cat in categories.filter(c => c !== 'All Memories')" :key="cat">
                     <option :value="cat" x-text="cat" :selected="item.category === cat"></option>
                   </template>
                 </select>
-                <button @click="deleteMedia(item.id)" title="Delete item" class="text-slate-500 hover:text-rose-400 p-1 transition">
-                  <i data-lucide="trash-2" class="w-4 h-4"></i>
-                </button>
               </div>
             </div>
-          </div>
-        </template>
-      </div>
-    </section>
-
-    <!-- Life Milestones -->
-    <section class="bg-slate-900/50 border border-slate-800 rounded-2xl p-6 sm:p-8">
-      <div class="flex items-center justify-between mb-6">
-        <h2 class="font-serif-display text-2xl sm:text-3xl font-bold text-white">Life Milestones & Stories</h2>
-        <button @click="showMilestoneModal = true" class="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-          <i data-lucide="plus" class="w-4 h-4"></i> Add Milestone
-        </button>
-      </div>
-      <div class="space-y-4">
-        <template x-for="m in milestones" :key="m.id">
-          <div class="bg-slate-950/80 border border-slate-800/90 rounded-xl p-4 flex items-start justify-between gap-4">
-            <div>
-              <span class="text-xs font-semibold text-amber-400 uppercase tracking-wider" x-text="m.date"></span>
-              <h3 class="text-base font-bold text-slate-100 mt-0.5" x-text="m.title"></h3>
-              <p class="text-sm text-slate-400 mt-1" x-text="m.description"></p>
-            </div>
-            <button @click="deleteMilestone(m.id)" class="text-slate-600 hover:text-rose-400 p-1">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
-            </button>
           </div>
         </template>
       </div>
@@ -240,33 +211,11 @@
       </form>
       <div class="space-y-3">
         <template x-for="t in tributes" :key="t.id">
-          <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4 flex justify-between items-start gap-3">
-            <div>
-              <p class="text-sm text-slate-200" x-text="t.message"></p>
-              <p class="text-xs text-amber-400/90 font-medium mt-1.5">— <span x-text="t.author"></span> • <span class="text-slate-500" x-text="t.date"></span></p>
-            </div>
-            <button @click="deleteTribute(t.id)" class="text-slate-600 hover:text-rose-400">
-              <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
+          <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4">
+            <p class="text-sm text-slate-200" x-text="t.message"></p>
+            <p class="text-xs text-amber-400/90 font-medium mt-1.5">— <span x-text="t.author"></span> • <span class="text-slate-500" x-text="t.date"></span></p>
           </div>
         </template>
-      </div>
-    </section>
-
-    <!-- Backup & Restore Controls -->
-    <section class="bg-slate-900/80 border border-amber-500/20 rounded-2xl p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-      <div>
-        <h3 class="font-bold text-amber-100 text-base">Keep Your Memorial Safe (Backup & Restore)</h3>
-        <p class="text-xs text-slate-400 mt-1">Download a backup copy of all your photos, videos, and stories anytime.</p>
-      </div>
-      <div class="flex flex-wrap gap-3">
-        <button @click="exportBackup()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-4 py-2 rounded-lg text-sm flex items-center gap-2">
-          <i data-lucide="download" class="w-4 h-4"></i> Export Backup
-        </button>
-        <label class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium px-4 py-2 rounded-lg text-sm flex items-center gap-2 cursor-pointer border border-slate-700">
-          <i data-lucide="upload" class="w-4 h-4"></i> Restore Backup
-          <input type="file" accept=".json" @change="importBackup($event)" class="hidden" />
-        </label>
       </div>
     </section>
   </main>
@@ -281,7 +230,7 @@
         <img :src="activeLightbox?.url" class="max-h-[75vh] w-full object-contain bg-black" />
       </template>
       <template x-if="activeLightbox?.type === 'local-video'">
-        <video :src="activeLightbox?.url" controls autoplay class="max-h-[75vh] w-full bg-black"></video>
+        <video :src="activeLightbox?.url" controls autoplay playsinline class="max-h-[75vh] w-full bg-black"></video>
       </template>
       <template x-if="activeLightbox?.type === 'video'">
         <div class="aspect-video w-full">
@@ -290,71 +239,20 @@
       </template>
       <div class="p-4 bg-slate-900">
         <h3 class="font-bold text-white text-base" x-text="activeLightbox?.title"></h3>
-        <p class="text-sm text-slate-400 mt-1" x-text="activeLightbox?.caption"></p>
       </div>
     </div>
   </div>
 
-  <!-- Upload Modal -->
+  <!-- Add YouTube Video Modal -->
   <div x-show="showUploadModal" x-cloak class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showUploadModal = false">
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-5">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="font-serif-display text-2xl font-bold text-white">Add Photos & Videos</h3>
+        <h3 class="font-serif-display text-2xl font-bold text-white">Add YouTube Video</h3>
         <button @click="showUploadModal = false" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-
-      <div class="flex gap-2 border-b border-slate-800 pb-3">
-        <button @click="uploadMode = 'files'" :class="uploadMode === 'files' ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-slate-800 text-slate-300'" class="px-3.5 py-1.5 rounded-lg text-xs">Upload Photos / Videos / Folder</button>
-        <button @click="uploadMode = 'youtube'" :class="uploadMode === 'youtube' ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-slate-800 text-slate-300'" class="px-3.5 py-1.5 rounded-lg text-xs">YouTube Video Link</button>
-      </div>
-
-      <!-- Direct Photo, Video & Folder Upload -->
-      <div x-show="uploadMode === 'files'" class="space-y-4">
-        <div class="grid grid-cols-2 gap-3">
-          <label class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-amber-500 rounded-xl p-4 cursor-pointer text-center transition">
-            <i data-lucide="film" class="w-6 h-6 text-amber-400 mb-1.5"></i>
-            <span class="text-xs font-semibold text-slate-200">Select Photos or Videos</span>
-            <span class="text-[10px] text-slate-400 mt-0.5">JPG, PNG, MP4, MOV</span>
-            <input type="file" accept="image/*,video/*" multiple @change="handleFileSelect($event)" class="hidden" />
-          </label>
-          <label class="flex flex-col items-center justify-center border-2 border-dashed border-amber-500/40 hover:border-amber-500 bg-amber-500/5 rounded-xl p-4 cursor-pointer text-center transition">
-            <i data-lucide="folder-up" class="w-6 h-6 text-amber-400 mb-1.5"></i>
-            <span class="text-xs font-semibold text-amber-200">Upload Whole Folder</span>
-            <span class="text-[10px] text-slate-400 mt-0.5">Grabs all photos & videos</span>
-            <input type="file" webkitdirectory directory multiple @change="handleFileSelect($event)" class="hidden" />
-          </label>
-        </div>
-
-        <div class="space-y-2">
-          <label class="flex items-center gap-2 text-xs text-slate-300">
-            <input type="checkbox" x-model="skipDuplicatesOnUpload" class="rounded text-amber-500 focus:ring-0" />
-            <span>Automatically skip duplicate photos & videos</span>
-          </label>
-          <label class="flex items-center gap-2 text-xs text-slate-300">
-            <input type="checkbox" x-model="autoSortOnUpload" class="rounded text-amber-500 focus:ring-0" />
-            <span>✨ Smart Auto-Sort into albums & clean up titles</span>
-          </label>
-        </div>
-
-        <p x-show="isProcessing" class="text-xs text-amber-400 animate-pulse">Scanning files, removing duplicates, and sorting...</p>
-        <p x-show="!isProcessing && pendingItems.length > 0" class="text-xs text-emerald-300 font-medium" x-text="`✅ ${pendingItems.length} unique item(s) sorted & ready to add!`"></p>
-
-        <button @click="savePendingItems()" :disabled="pendingItems.length === 0 || isProcessing" class="w-full bg-amber-500 disabled:opacity-40 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-lg text-sm transition">
-          Add to Media Vault
-        </button>
-      </div>
-
-      <!-- YouTube Video Link -->
-      <div x-show="uploadMode === 'youtube'" class="space-y-3">
-        <input x-model="videoForm.title" type="text" placeholder="Video Title" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-white" />
-        <input x-model="videoForm.url" type="url" placeholder="Paste YouTube Link (e.g., https://youtube.com/watch?v=...)" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-white" />
-        <select x-model="videoForm.category" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-slate-200">
-          <template x-for="cat in categories.filter(c => c !== 'All Memories')" :key="cat">
-            <option :value="cat" x-text="cat"></option>
-          </template>
-        </select>
-        <button @click="addYoutubeVideo()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-lg text-sm">Save Video</button>
-      </div>
+      <input x-model="videoForm.title" type="text" placeholder="Video Title" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-white" />
+      <input x-model="videoForm.url" type="url" placeholder="Paste YouTube Link" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-white" />
+      <button @click="addYoutubeVideo()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-lg text-sm">Add Video</button>
     </div>
   </div>
 
@@ -362,10 +260,6 @@
   <div x-show="showProfileModal" x-cloak class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showProfileModal = false">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
       <h3 class="font-serif-display text-2xl font-bold text-white">Edit Memorial Details</h3>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Upload Profile Photo</label>
-        <input type="file" accept="image/*" @change="handleProfilePhoto($event)" class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-amber-500 file:text-slate-950 file:font-semibold" />
-      </div>
       <div>
         <label class="block text-xs text-slate-400 mb-1">Full Name</label>
         <input x-model="editProfileForm.name" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-white" />
@@ -389,60 +283,17 @@
     </div>
   </div>
 
-  <!-- Add Milestone Modal -->
-  <div x-show="showMilestoneModal" x-cloak class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showMilestoneModal = false">
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4">
-      <h3 class="font-serif-display text-2xl font-bold text-white">Add Life Milestone</h3>
-      <input x-model="newMilestone.date" type="text" placeholder="Date or Year (e.g., June 2012)" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-white" />
-      <input x-model="newMilestone.title" type="text" placeholder="Milestone Title" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-white" />
-      <textarea x-model="newMilestone.description" rows="3" placeholder="Tell the story..." class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3.5 py-2 text-sm text-white"></textarea>
-      <button @click="addMilestone()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-lg text-sm">Save Milestone</button>
-    </div>
-  </div>
-
   <script>
-    const idbStorage = {
-      dbName: 'DaddyMemorialHighCapDB',
-      storeName: 'memorialState',
-      open() {
-        return new Promise((resolve, reject) => {
-          const req = indexedDB.open(this.dbName, 1);
-          req.onupgradeneeded = () => req.result.createObjectStore(this.storeName);
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
-        });
-      },
-      async get(key) {
-        const db = await this.open();
-        return new Promise((resolve) => {
-          const tx = db.transaction(this.storeName, 'readonly');
-          const req = tx.objectStore(this.storeName).get(key);
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => resolve(null);
-        });
-      },
-      async set(key, val) {
-        const db = await this.open();
-        return new Promise((resolve, reject) => {
-          const tx = db.transaction(this.storeName, 'readwrite');
-          tx.objectStore(this.storeName).put(val, key);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-        });
-      }
-    };
+    const GITHUB_OWNER = 'kamoluvinkuntrygurl-hue';
+    const GITHUB_REPO = 'daddy-memorial';
 
     function memorialApp() {
       return {
         toastMessage: '',
+        isLoadingGitHub: true,
         showUploadModal: false,
         showProfileModal: false,
-        showMilestoneModal: false,
         activeLightbox: null,
-        uploadMode: 'files',
-        skipDuplicatesOnUpload: true,
-        autoSortOnUpload: true,
-        isProcessing: false,
         selectedCategory: 'All Memories',
         categories: ['All Memories', 'Daddy & Kids', 'Mom & Daddy', 'Family Together', 'Growing Up', 'Videos', 'Uncategorized'],
         candles: 1,
@@ -456,46 +307,144 @@
         },
         editProfileForm: {},
         mediaItems: [],
-        pendingItems: [],
-        videoForm: { title: '', url: '', category: 'Videos' },
-        milestones: [],
-        newMilestone: { date: '', title: '', description: '' },
+        categoryOverrides: {},
+        videoForm: { title: '', url: '' },
         tributes: [],
         newTribute: { author: '', message: '' },
 
         async initApp() {
-          const idbData = await idbStorage.get('mainState');
-          if (idbData) {
-            this.applyState(idbData);
+          const savedLocal = localStorage.getItem('daddy_memorial_meta_v2');
+          if (savedLocal) {
+            try {
+              const p = JSON.parse(savedLocal);
+              if (p.profile) this.profile = { ...this.profile, ...p.profile };
+              if (p.tributes) this.tributes = p.tributes;
+              if (p.candles) this.candles = p.candles;
+              if (p.categoryOverrides) this.categoryOverrides = p.categoryOverrides;
+            } catch (e) {}
           }
           this.calculateDaysPassed();
+          await this.syncFromGitHub(false);
           this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
         },
 
-        applyState(parsed) {
-          if (!parsed) return;
-          if (parsed.profile) this.profile = { ...this.profile, ...parsed.profile };
-          if (Array.isArray(parsed.mediaItems)) this.mediaItems = parsed.mediaItems;
-          if (Array.isArray(parsed.milestones)) this.milestones = parsed.milestones;
-          if (Array.isArray(parsed.tributes)) this.tributes = parsed.tributes;
-          if (parsed.candles) this.candles = parsed.candles;
+        async syncFromGitHub(showToast = false) {
+          this.isLoadingGitHub = true;
+          try {
+            const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees/main?recursive=1`);
+            const data = await res.json();
+            if (data && Array.isArray(data.tree)) {
+              const imgExts = /\.(jpg|jpeg|png|gif|webp|bmp)$/i;
+              const vidExts = /\.(mp4|mov|webm|m4v|ogg)$/i;
+              const loaded = [];
+              const seenNames = new Set();
+
+              for (const node of data.tree) {
+                if (node.type !== 'blob') continue;
+                const path = node.path;
+                const fileName = path.split('/').pop();
+                if (seenNames.has(fileName.toLowerCase())) continue;
+
+                const isImg = imgExts.test(fileName);
+                const isVid = vidExts.test(fileName);
+                if (!isImg && !isVid) continue;
+
+                seenNames.add(fileName.toLowerCase());
+                const encodedUrl = path.split('/').map(encodeURIComponent).join('/');
+                const cleanTitle = fileName
+                  .replace(/\.[^/.]+$/, '')
+                  .replace(/^(img|dsc|vid|mov|pxl|screenshot)[_-]*/i, '')
+                  .replace(/[_-]+/g, ' ')
+                  .trim() || 'Cherished Memory';
+
+                const defaultCat = this.categoryOverrides[path] || this.guessCategory(path, isVid);
+                if (isImg && !this.profile.photo && /profile|portrait|dad|daddy/i.test(fileName)) {
+                  this.profile.photo = encodedUrl;
+                }
+
+                loaded.push({
+                  id: path,
+                  type: isVid ? 'local-video' : 'photo',
+                  url: encodedUrl,
+                  title: cleanTitle,
+                  category: defaultCat
+                });
+              }
+
+              if (!this.profile.photo && loaded.find(i => i.type === 'photo')) {
+                this.profile.photo = loaded.find(i => i.type === 'photo').url;
+              }
+              this.mediaItems = loaded;
+              if (showToast) this.notify(`Loaded ${loaded.length} shared memories!`);
+            }
+          } catch (err) {
+            if (showToast) this.notify('Could not refresh right now—try again in a moment.');
+          }
+          this.isLoadingGitHub = false;
+          this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
         },
 
-        async saveAllData() {
-          const payload = {
-            profile: JSON.parse(JSON.stringify(this.profile)),
-            mediaItems: JSON.parse(JSON.stringify(this.mediaItems)),
-            milestones: JSON.parse(JSON.stringify(this.milestones)),
-            tributes: JSON.parse(JSON.stringify(this.tributes)),
-            candles: this.candles
-          };
-          await idbStorage.set('mainState', payload);
+        guessCategory(path, isVid) {
+          if (isVid) return 'Videos';
+          const p = path.toLowerCase();
+          if (/(baby|kid|child|young|little|school|growing|teen)/i.test(p)) return 'Growing Up';
+          if (/(harlee|jordan|jacob|hunter|boys|son|kids)/i.test(p)) return 'Daddy & Kids';
+          if (/(cassie|mom|wife|wedding|couple|love|anniversary)/i.test(p)) return 'Mom & Daddy';
+          if (/(family|holiday|christmas|birthday|vacation|trip|park)/i.test(p)) return 'Family Together';
+          return 'Uncategorized';
+        },
+
+        getVisualFingerprint(url) {
+          return new Promise((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              canvas.width = 16; canvas.height = 16;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, 16, 16);
+              const data = ctx.getImageData(0, 0, 16, 16).data;
+              let hash = '';
+              for (let i = 0; i < data.length; i += 4) {
+                hash += Math.round((data[i] + data[i+1] + data[i+2]) / 3 / 16).toString(16);
+              }
+              resolve(hash);
+            };
+            img.onerror = () => resolve(url);
+            img.src = url;
+          });
+        },
+
+        async removeDuplicates() {
+          this.notify('Scanning for duplicate images...');
+          const seen = new Set();
+          const unique = [];
+          let hidden = 0;
+          for (const item of this.mediaItems) {
+            if (item.type !== 'photo') { unique.push(item); continue; }
+            const fp = await this.getVisualFingerprint(item.url);
+            if (seen.has(fp)) { hidden++; } else { seen.add(fp); unique.push(item); }
+          }
+          this.mediaItems = unique;
+          this.notify(hidden > 0 ? `Hid ${hidden} duplicate photo(s)!` : 'No duplicate photos found.');
           this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+        },
+
+        saveOverrides() {
+          for (const item of this.mediaItems) {
+            this.categoryOverrides[item.id] = item.category;
+          }
+          localStorage.setItem('daddy_memorial_meta_v2', JSON.stringify({
+            profile: this.profile,
+            tributes: this.tributes,
+            candles: this.candles,
+            categoryOverrides: this.categoryOverrides
+          }));
         },
 
         notify(msg) {
           this.toastMessage = msg;
-          setTimeout(() => { this.toastMessage = ''; }, 5000);
+          setTimeout(() => { this.toastMessage = ''; }, 4500);
         },
 
         calculateDaysPassed() {
@@ -506,12 +455,12 @@
 
         get filteredMedia() {
           if (this.selectedCategory === 'All Memories') return this.mediaItems;
-          return this.mediaItems.filter(m => (m.category || 'Uncategorized') === this.selectedCategory);
+          return this.mediaItems.filter(m => m.category === this.selectedCategory);
         },
 
         lightCandle() {
           this.candles++;
-          this.saveAllData();
+          this.saveOverrides();
           this.notify('A candle has been lit in his memory.');
         },
 
@@ -520,240 +469,31 @@
           this.showProfileModal = true;
         },
 
-        async handleProfilePhoto(e) {
-          const file = e.target.files[0];
-          if (!file) return;
-          this.editProfileForm.photo = await this.compressImage(file, 600, 0.85);
-        },
-
         saveProfile() {
           this.profile = { ...this.editProfileForm };
           this.showProfileModal = false;
-          this.saveAllData();
+          this.saveOverrides();
           this.notify('Memorial details updated!');
         },
 
-        compressImage(file, maxWidth = 1000, quality = 0.78) {
-          return new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-              const img = new Image();
-              img.onload = () => {
-                const canvas = document.createElement('canvas');
-                let w = img.width, h = img.height;
-                if (w > maxWidth) { h = Math.round((h * maxWidth) / w); w = maxWidth; }
-                canvas.width = w; canvas.height = h;
-                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-                resolve(canvas.toDataURL('image/jpeg', quality));
-              };
-              img.src = event.target.result;
-            };
-            reader.readAsDataURL(file);
-          });
-        },
-
-        readFileAsDataUrl(file) {
-          return new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (e) => resolve(e.target.result);
-            reader.readAsDataURL(file);
-          });
-        },
-
-        getVisualFingerprint(dataUrl) {
-          return new Promise((resolve) => {
-            const img = new Image();
-            img.onload = () => {
-              const canvas = document.createElement('canvas');
-              canvas.width = 16;
-              canvas.height = 16;
-              const ctx = canvas.getContext('2d');
-              ctx.drawImage(img, 0, 0, 16, 16);
-              const data = ctx.getImageData(0, 0, 16, 16).data;
-              let hash = '';
-              for (let i = 0; i < data.length; i += 4) {
-                const avg = Math.round((data[i] + data[i+1] + data[i+2]) / 3 / 16);
-                hash += avg.toString(16);
-              }
-              resolve(hash);
-            };
-            img.onerror = () => resolve(dataUrl.slice(0, 80) + '_' + dataUrl.length);
-            img.src = dataUrl;
-          });
-        },
-
-        smartCategorize(file, isVideo) {
-          const pathText = ((file.webkitRelativePath || '') + ' ' + file.name).toLowerCase();
-          const cleanTitle = file.name
-            .replace(/\.[^/.]+$/, '')
-            .replace(/^(img|dsc|vid|mov|pxl|screenshot)[_-]*/i, '')
-            .replace(/[_-]+/g, ' ')
-            .trim() || (isVideo ? 'Daddy Family Video' : 'Cherished Memory');
-
-          if (!this.autoSortOnUpload) {
-            return { title: cleanTitle, category: isVideo ? 'Videos' : 'Uncategorized' };
-          }
-
-          let category = isVideo ? 'Videos' : 'Uncategorized';
-          if (/(baby|kid|child|young|little|school|boyhood|growing|teen)/i.test(pathText)) {
-            category = 'Growing Up';
-          } else if (/(harlee|jordan|jacob|hunter|boys|son|kids|dad.*kid|daddy.*kid)/i.test(pathText)) {
-            category = 'Daddy & Kids';
-          } else if (/(cassie|mom|wife|wedding|couple|us|love|anniversary)/i.test(pathText)) {
-            category = 'Mom & Daddy';
-          } else if (/(family|holiday|christmas|birthday|vacation|trip|park|together)/i.test(pathText)) {
-            category = 'Family Together';
-          }
-          return { title: cleanTitle, category };
-        },
-
-        async removeDuplicates() {
-          if (this.mediaItems.length < 2) {
-            this.notify('No duplicates found.');
-            return;
-          }
-          const seen = new Set();
-          const uniqueItems = [];
-          let removedCount = 0;
-
-          for (const item of this.mediaItems) {
-            let fp = '';
-            if (item.type === 'photo') {
-              fp = await this.getVisualFingerprint(item.url);
-            } else if (item.type === 'local-video') {
-              fp = 'vid_' + item.url.length + '_' + item.url.slice(-120);
-            } else {
-              fp = item.embedUrl;
-            }
-
-            if (seen.has(fp)) {
-              removedCount++;
-            } else {
-              seen.add(fp);
-              uniqueItems.push(item);
-            }
-          }
-
-          this.mediaItems = uniqueItems;
-          await this.saveAllData();
-          if (removedCount > 0) {
-            this.notify(`Removed ${removedCount} duplicate(s)! ${uniqueItems.length} unique memories kept.`);
-          } else {
-            this.notify('All photos & videos are already unique!');
-          }
-        },
-
-        async handleFileSelect(e) {
-          const allFiles = Array.from(e.target.files).filter(f => f.type.startsWith('image/') || f.type.startsWith('video/'));
-          if (!allFiles.length) return;
-
-          this.isProcessing = true;
-          this.pendingItems = [];
-
-          const existingHashes = new Set();
-          if (this.skipDuplicatesOnUpload) {
-            for (const item of this.mediaItems) {
-              if (item.type === 'photo') {
-                existingHashes.add(await this.getVisualFingerprint(item.url));
-              } else if (item.type === 'local-video') {
-                existingHashes.add('vid_' + item.url.length + '_' + item.url.slice(-120));
-              }
-            }
-          }
-
-          let skipped = 0;
-          const batch = [];
-
-          for (const file of allFiles) {
-            const isVideo = file.type.startsWith('video/');
-            if (isVideo) {
-              const videoDataUrl = await this.readFileAsDataUrl(file);
-              const fp = 'vid_' + videoDataUrl.length + '_' + videoDataUrl.slice(-120);
-              if (this.skipDuplicatesOnUpload && existingHashes.has(fp)) {
-                skipped++;
-                continue;
-              }
-              existingHashes.add(fp);
-              const meta = this.smartCategorize(file, true);
-              batch.push({
-                id: Date.now() + Math.random(),
-                type: 'local-video',
-                url: videoDataUrl,
-                title: meta.title,
-                caption: '',
-                category: meta.category
-              });
-            } else {
-              const compressed = await this.compressImage(file);
-              const fp = await this.getVisualFingerprint(compressed);
-              if (this.skipDuplicatesOnUpload && existingHashes.has(fp)) {
-                skipped++;
-                continue;
-              }
-              existingHashes.add(fp);
-              const meta = this.smartCategorize(file, false);
-              batch.push({
-                id: Date.now() + Math.random(),
-                type: 'photo',
-                url: compressed,
-                title: meta.title,
-                caption: '',
-                category: meta.category
-              });
-            }
-          }
-
-          this.pendingItems = batch;
-          this.isProcessing = false;
-          this.notify(skipped > 0 ? `Ready: ${batch.length} unique item(s) (${skipped} duplicates skipped).` : `${batch.length} item(s) ready!`);
-        },
-
-        async savePendingItems() {
-          this.mediaItems = [...this.pendingItems, ...this.mediaItems];
-          this.pendingItems = [];
-          this.showUploadModal = false;
-          await this.saveAllData();
-          this.notify('Photos & videos saved to your memorial!');
-        },
-
-        async addYoutubeVideo() {
+        addYoutubeVideo() {
           const match = this.videoForm.url.match(/(?:v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
           if (!match) { this.notify('Please paste a valid YouTube video link.'); return; }
           const vid = match[1];
           this.mediaItems.unshift({
-            id: Date.now(),
+            id: 'yt_' + Date.now(),
             type: 'video',
             embedUrl: `https://www.youtube.com/embed/${vid}`,
             thumbnail: `https://img.youtube.com/vi/${vid}/hqdefault.jpg`,
             title: this.videoForm.title || 'Memorial Video',
-            caption: '',
-            category: this.videoForm.category
+            category: 'Videos'
           });
-          this.videoForm = { title: '', url: '', category: 'Videos' };
+          this.videoForm = { title: '', url: '' };
           this.showUploadModal = false;
-          await this.saveAllData();
-          this.notify('YouTube video added!');
+          this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
         },
 
-        async deleteMedia(id) {
-          this.mediaItems = this.mediaItems.filter(m => m.id !== id);
-          await this.saveAllData();
-        },
-
-        async addMilestone() {
-          if (!this.newMilestone.title) return;
-          this.milestones.push({ id: Date.now(), ...this.newMilestone });
-          this.newMilestone = { date: '', title: '', description: '' };
-          this.showMilestoneModal = false;
-          await this.saveAllData();
-        },
-
-        async deleteMilestone(id) {
-          this.milestones = this.milestones.filter(m => m.id !== id);
-          await this.saveAllData();
-        },
-
-        async addTribute() {
+        addTribute() {
           if (!this.newTribute.author || !this.newTribute.message) return;
           this.tributes.unshift({
             id: Date.now(),
@@ -762,37 +502,7 @@
             date: new Date().toLocaleDateString()
           });
           this.newTribute = { author: '', message: '' };
-          await this.saveAllData();
-        },
-
-        async deleteTribute(id) {
-          this.tributes = this.tributes.filter(t => t.id !== id);
-          await this.saveAllData();
-        },
-
-        exportBackup() {
-          const data = JSON.stringify({ profile: this.profile, mediaItems: this.mediaItems, milestones: this.milestones, tributes: this.tributes, candles: this.candles });
-          const blob = new Blob([data], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `memorial_backup_${new Date().toISOString().slice(0,10)}.json`;
-          a.click();
-          this.notify('Backup downloaded!');
-        },
-
-        importBackup(e) {
-          const file = e.target.files[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = async (ev) => {
-            try {
-              const parsed = JSON.parse(ev.target.result);
-              this.applyState(parsed);
-              await this.saveAllData();
-              this.notify('Backup restored!');
-            } catch (err) { this.notify('Invalid backup file.'); }
-          };
-          reader.readAsText(file);
+          this.saveOverrides();
         }
       };
     }
